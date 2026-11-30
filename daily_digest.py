@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Tech & Auto Daily Digest, versione 2.1 (GitHub Actions)
+Tech & Auto Daily Digest, versione 2.2 (GitHub Actions)
 
 Novità rispetto alla 1.x:
   - temi tarati sul lavoro di Mic (elettrificazione, tecnologia HV, mercato e reti,
@@ -56,7 +56,7 @@ AREAS = {
     "Auto elettrificate":                 "🔋",
     "Batterie, ricarica e tecnologia HV": "⚡",
     "Mercato Italia e reti":              "📊",
-    "Strategie dei costruttori":          "🏭",
+    "Costruttori e nuovi modelli":          "🏭",
     "ADAS e guida autonoma":              "🧭",
     "Intelligenza artificiale":           "🤖",
 }
@@ -91,7 +91,7 @@ THEMES = {
         "recall", "contratto di agenzia", "agency model", "noleggio", "flotte",
         "fleet", "auto usat", "mercato dell'usato", "used car",
     ]),
-    "Strategie dei costruttori": (2, [
+    "Costruttori e nuovi modelli": (2, [
         "strategi", "piano industriale", "stabiliment", "plant", "factory",
         "produzione", "prodott", "produrr", "production", "alleanza", "joint venture", "acquisizion",
         "acquisition", "accordo", "partnership", "dazi", "tariff", "licenziament",
@@ -298,11 +298,13 @@ TEMI CHE GLI INTERESSANO (sono anche le aree da assegnare):
 - "Auto elettrificate": SOLO autovetture e veicoli commerciali leggeri BEV, PHEV, HEV, MHEV, EREV: nuovi modelli, dati tecnici, prezzi.
 - "Batterie, ricarica e tecnologia HV": batterie e celle, chimiche, ricarica e infrastruttura (anche per mezzi pesanti), architetture 800 V, sicurezza alta tensione, nuove tecnologie HV.
 - "Mercato Italia e reti": immatricolazioni, prezzi, incentivi, concessionari, post vendita, officine, ricambi, richiami, contratti di agenzia, flotte e noleggio. Priorità a Italia ed Europa.
-- "Strategie dei costruttori": piani, stabilimenti, alleanze, dazi, normative, risultati economici dei marchi presenti in Italia ed Europa.
+- "Costruttori e nuovi modelli": piani, stabilimenti, alleanze, dazi, normative, risultati economici dei marchi presenti in Italia ed Europa; lanci, prezzi e prove di modelli NON elettrificati in arrivo in Italia o in Europa.
 - "ADAS e guida autonoma": sistemi di assistenza alla guida, livelli di automazione, robotaxi, normative.
 - "Intelligenza artificiale": AI applicata all'automotive e alle aziende in generale, nuovi modelli e strumenti con impatto concreto sul lavoro.
 
-COSA NON GLI INTERESSA: autobus, camion e mezzi pesanti come veicoli (forniture, consegne, ordini di flotte: scartali; se la notizia riguarda batterie o ricarica va in "Batterie, ricarica e tecnologia HV"), sport motoristico, auto d'epoca e storia, curiosità, gossip, offerte commerciali, cronaca locale USA, prove su strada senza dati nuovi, notizie solo per il mercato nordamericano o cinese senza effetti sull'Europa.
+PROVE SU STRADA: tienile solo se riguardano un modello nuovo o aggiornato da poco E riportano dati concreti (consumi, autonomia, tempi di ricarica, prestazioni, prezzi). Prove di modelli già noti o prove solo descrittive: scartale. Una prova va nell'area del modello (elettrificato o no), non in "Mercato Italia e reti".
+
+COSA NON GLI INTERESSA: autobus, camion e mezzi pesanti come veicoli (forniture, consegne, ordini di flotte: scartali; se la notizia riguarda batterie o ricarica va in "Batterie, ricarica e tecnologia HV"), sport motoristico, auto d'epoca e storia, curiosità, gossip, offerte commerciali, eventi e tour promozionali di aziende, accumuli di energia per la rete elettrica e impianti fotovoltaici o eolici, cronaca locale USA, notizie solo per il mercato nordamericano o cinese senza effetti sull'Europa.
 
 COME VALUTARE (score da 1 a 10):
 - 9-10: notizia che cambia qualcosa per il mercato italiano/europeo o per le reti, oppure dato tecnico forte da portare in aula.
@@ -392,7 +394,7 @@ def analyze_with_groq(articles):
         used.add(idx)
         src = batch[idx]
         area = item.get("area") if item.get("area") in AREAS else (
-            src["themes"][0] if src["themes"] and src["themes"][0] in AREAS else "Strategie dei costruttori")
+            src["themes"][0] if src["themes"] and src["themes"][0] in AREAS else "Costruttori e nuovi modelli")
         news.append({
             "score": min(score, 10),
             "area": area,
@@ -522,7 +524,7 @@ def send_email(html_body, num_news):
 
 def main():
     print("=" * 50)
-    print("  Tech & Auto Daily Digest 2.1")
+    print("  Tech & Auto Daily Digest 2.2")
     print(f"  {datetime.now(pytz.timezone(TIMEZONE)).strftime('%d/%m/%Y %H:%M')} Europe/Rome")
     print("=" * 50)
 

@@ -1,6 +1,6 @@
 {
   "config": {
-    "version": "2.0",
+    "version": "2.2",
     "last_updated": "30/11/2026",
     "description": "Fonti monitorate per Tech & Auto Daily Digest. Le regole di selezione (temi, parole chiave, soglia) sono in daily_digest.py; l'indirizzo email sta solo nel segreto TO_EMAIL."
   },
@@ -149,11 +149,6 @@
         "lingua": "IT"
       },
       {
-        "name": "Rinnovabili.it",
-        "rss": "https://www.rinnovabili.it/feed/",
-        "lingua": "IT"
-      },
-      {
         "name": "Motus-E",
         "rss": "https://www.motus-e.org/feed/",
         "lingua": "IT"
@@ -161,14 +156,12 @@
       {
         "name": "Fleet Magazine",
         "rss": "https://www.fleetmagazine.com/feed/",
-        "lingua": "IT",
-        "nota": "da verificare nel primo log"
+        "lingua": "IT"
       },
       {
         "name": "SicurAUTO",
         "rss": "https://www.sicurauto.it/feed/",
-        "lingua": "IT",
-        "nota": "da verificare nel primo log"
+        "lingua": "IT"
       }
     ]
   }
