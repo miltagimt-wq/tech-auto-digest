@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Tech & Auto Daily Digest, versione 2.2 (GitHub Actions)
+Tech & Auto Daily Digest, versione 2.3 (GitHub Actions)
 
 Novità rispetto alla 1.x:
   - temi tarati sul lavoro di Mic (elettrificazione, tecnologia HV, mercato e reti,
@@ -320,9 +320,10 @@ REGOLE:
 5. "aula": true è un'ECCEZIONE, al massimo 2 o 3 notizie al giorno. Solo se la notizia contiene un dato preciso e verificabile (numero tecnico, quota di mercato, prezzo, norma) che un formatore mostrerebbe in una slide a venditori o tecnici di concessionaria. Un lancio di modello, un sondaggio o una dichiarazione di principio NON bastano: in quel caso "aula": false.
 6. "title_it" va SEMPRE scritto in italiano: se il titolo originale è in inglese, traducilo. Mai copiare un titolo inglese.
 7. Titoli e riassunti in italiano chiaro, senza trattini dentro le frasi.
+8. "sintesi": da 4 a 5 frasi brevi (una per riga, massimo 25 parole ciascuna) sulle notizie più importanti TRA QUELLE CHE HAI SELEZIONATO, dalla più importante. Ogni frase dice il fatto e il dato chiave, senza commenti e senza fatti nuovi. Se le notizie selezionate sono meno di 4, una frase per notizia.
 
 Restituisci SOLO un JSON valido, senza testo prima o dopo:
-{{"news": [{{"id": 3, "score": 8, "area": "Auto elettrificate", "aula": false, "title_it": "Titolo in italiano, massimo 12 parole", "summary_it": "Due frasi di sintesi in italiano."}}]}}
+{{"sintesi": ["Prima frase sul fatto più importante.", "Seconda frase."], "news": [{{"id": 3, "score": 8, "area": "Auto elettrificate", "aula": false, "title_it": "Titolo in italiano, massimo 12 parole", "summary_it": "Due frasi di sintesi in italiano."}}]}}
 """
 
 
@@ -367,20 +368,25 @@ def call_groq(articles):
     if not raw:
         raise RuntimeError(f"Risposta vuota da Groq (motivo: {response.choices[0].finish_reason})")
     match = re.search(r"\{.*\}", re.sub(r"```json|```", "", raw), re.DOTALL)
-    return json.loads(match.group(0) if match else raw).get("news", [])
+    return json.loads(match.group(0) if match else raw)
 
 
 def analyze_with_groq(articles):
     batch = fit_budget(articles)
     if not batch:
-        return []
+        return [], []
     try:
-        raw_news = call_groq(batch)
+        result = call_groq(batch)
     except Exception as e:
         # tipicamente: richiesta troppo grande o limite al minuto. Riprovo con metà articoli.
         print(f"  ⚠️  Primo tentativo fallito ({e}). Riprovo con metà degli articoli.")
         batch = batch[: max(1, len(batch) // 2)]
-        raw_news = call_groq(batch)
+        result = call_groq(batch)
+    raw_news = result.get("news", []) if isinstance(result, dict) else []
+    sintesi = result.get("sintesi", []) if isinstance(result, dict) else []
+    if isinstance(sintesi, str):
+        sintesi = [r.strip(" -•") for r in sintesi.split("\n")]
+    sintesi = [str(r).strip() for r in sintesi if str(r).strip()][:5]
 
     news, used = [], set()
     for item in raw_news:
@@ -425,7 +431,9 @@ def analyze_with_groq(articles):
         count = sum(1 for n in news if n["area"] == area)
         if count:
             print(f"     {AREAS[area]} {area}: {count}")
-    return news
+    if not news:
+        sintesi = []
+    return news, sintesi
 
 
 # ─────────────────────────────────────────────
@@ -444,7 +452,7 @@ def esc(text):
     return html.escape(text or "", quote=True)
 
 
-def build_email_html(news):
+def build_email_html(news, sintesi=None):
     now = datetime.now(pytz.timezone(TIMEZONE))
     date_str = f"{WEEKDAYS_IT[now.weekday()]}, {now.day} {MONTHS_IT[now.month]} {now.year}"
 
@@ -481,6 +489,16 @@ def build_email_html(news):
           Oggi nessuna notizia ha superato la soglia di qualità. Meglio niente che riempitivi.
         </td></tr>"""
 
+    box = ""
+    if sintesi:
+        righe = "".join(f'<li style="margin:0 0 6px;">{esc(r)}</li>' for r in sintesi)
+        box = f"""<tr><td style="padding:24px 36px 4px;">
+          <div style="background:#eef2ff;border-left:4px solid #4f46e5;border-radius:8px;padding:16px 20px;">
+            <p style="margin:0 0 8px;font-size:12px;font-weight:700;color:#4f46e5;text-transform:uppercase;letter-spacing:0.08em;">In breve</p>
+            <ul style="margin:0;padding-left:18px;font-size:14px;color:#1f2937;line-height:1.55;">{righe}</ul>
+          </div>
+        </td></tr>"""
+
     return f"""<!DOCTYPE html>
 <html lang="it"><head><meta charset="UTF-8"/></head>
 <body style="margin:0;padding:0;background:#f3f4f6;font-family:'Helvetica Neue',Arial,sans-serif;">
@@ -497,6 +515,7 @@ def build_email_html(news):
           <span style="font-size:11px;font-weight:700;color:#16a34a;">● 9–10 Alta</span> &nbsp;&nbsp;
           <span style="font-size:11px;font-weight:700;color:#d97706;">● 7–8 Utile</span>
         </td></tr>
+        {box}
         <tr><td style="padding:8px 36px 0;">
           <table width="100%" cellpadding="0" cellspacing="0">{rows}</table>
         </td></tr>
@@ -524,7 +543,7 @@ def send_email(html_body, num_news):
 
 def main():
     print("=" * 50)
-    print("  Tech & Auto Daily Digest 2.2")
+    print("  Tech & Auto Daily Digest 2.3")
     print(f"  {datetime.now(pytz.timezone(TIMEZONE)).strftime('%d/%m/%Y %H:%M')} Europe/Rome")
     print("=" * 50)
 
@@ -534,10 +553,10 @@ def main():
     articles = fetch_articles(load_sources(), sent_urls)
 
     print("\n[2/3] Selezione con Groq AI...")
-    news = analyze_with_groq(articles)
+    news, sintesi = analyze_with_groq(articles)
 
     print("\n[3/3] Invio email...")
-    send_email(build_email_html(news), len(news))
+    send_email(build_email_html(news, sintesi), len(news))
     save_sent_urls(sent_urls, [n["url"] for n in news])
 
     print("\n  ✅ Tutto completato con successo!")
