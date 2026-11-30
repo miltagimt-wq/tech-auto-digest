@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Tech & Auto Daily Digest, versione 2.0 (GitHub Actions)
+Tech & Auto Daily Digest, versione 2.1 (GitHub Actions)
 
 Novità rispetto alla 1.x:
   - temi tarati sul lavoro di Mic (elettrificazione, tecnologia HV, mercato e reti,
@@ -46,6 +46,8 @@ INPUT_TOKEN_BUDGET  = 4500   # stima prudente: input + MAX_OUTPUT_TOKENS < 8.000
 MAX_OUTPUT_TOKENS   = 2500
 MAX_NEWS            = 12     # massimo notizie nella mail
 MIN_SCORE           = 7      # sotto questo voto la notizia viene scartata
+AULA_MIN_SCORE      = 8      # il segnale "Da portare in aula" solo da questo voto in su
+AULA_MAX            = 3      # e al massimo su 3 notizie per mail
 
 # ─────────────────────────────────────────────
 # AREE (nell'ordine in cui compaiono nella mail)
@@ -293,14 +295,14 @@ ANALYSIS_PROMPT = """Sei il redattore della rassegna stampa personale di un form
 Lavora con concessionari, reti ufficiali di vendita e post vendita e filiali italiane dei costruttori; tiene corsi tecnici e commerciali, soprattutto su auto elettrificate e alta tensione.
 
 TEMI CHE GLI INTERESSANO (sono anche le aree da assegnare):
-- "Auto elettrificate": nuovi modelli BEV, PHEV, HEV, MHEV, EREV e dati tecnici di questi modelli.
-- "Batterie, ricarica e tecnologia HV": batterie e celle, chimiche, ricarica e infrastruttura, architetture 800 V, sicurezza alta tensione, nuove tecnologie HV.
+- "Auto elettrificate": SOLO autovetture e veicoli commerciali leggeri BEV, PHEV, HEV, MHEV, EREV: nuovi modelli, dati tecnici, prezzi.
+- "Batterie, ricarica e tecnologia HV": batterie e celle, chimiche, ricarica e infrastruttura (anche per mezzi pesanti), architetture 800 V, sicurezza alta tensione, nuove tecnologie HV.
 - "Mercato Italia e reti": immatricolazioni, prezzi, incentivi, concessionari, post vendita, officine, ricambi, richiami, contratti di agenzia, flotte e noleggio. Priorità a Italia ed Europa.
 - "Strategie dei costruttori": piani, stabilimenti, alleanze, dazi, normative, risultati economici dei marchi presenti in Italia ed Europa.
 - "ADAS e guida autonoma": sistemi di assistenza alla guida, livelli di automazione, robotaxi, normative.
 - "Intelligenza artificiale": AI applicata all'automotive e alle aziende in generale, nuovi modelli e strumenti con impatto concreto sul lavoro.
 
-COSA NON GLI INTERESSA: sport motoristico, auto d'epoca e storia, curiosità, gossip, offerte commerciali, cronaca locale USA, prove su strada senza dati nuovi, notizie solo per il mercato nordamericano o cinese senza effetti sull'Europa.
+COSA NON GLI INTERESSA: autobus, camion e mezzi pesanti come veicoli (forniture, consegne, ordini di flotte: scartali; se la notizia riguarda batterie o ricarica va in "Batterie, ricarica e tecnologia HV"), sport motoristico, auto d'epoca e storia, curiosità, gossip, offerte commerciali, cronaca locale USA, prove su strada senza dati nuovi, notizie solo per il mercato nordamericano o cinese senza effetti sull'Europa.
 
 COME VALUTARE (score da 1 a 10):
 - 9-10: notizia che cambia qualcosa per il mercato italiano/europeo o per le reti, oppure dato tecnico forte da portare in aula.
@@ -313,11 +315,12 @@ REGOLE:
 2. Nessuna quota per area: se un'area oggi non ha notizie valide, lasciala vuota.
 3. Se due articoli raccontano lo stesso fatto, tieni solo il migliore.
 4. Il riassunto deve usare SOLO le informazioni presenti nel titolo e nel testo forniti. Non aggiungere fatti, numeri, nomi o ruoli che non compaiono. Se il testo è scarno, scrivi un riassunto breve e prudente.
-5. "aula": true solo se la notizia contiene un dato tecnico o di mercato che si può mostrare in un corso.
-6. Titoli e riassunti in italiano chiaro, senza trattini dentro le frasi.
+5. "aula": true è un'ECCEZIONE, al massimo 2 o 3 notizie al giorno. Solo se la notizia contiene un dato preciso e verificabile (numero tecnico, quota di mercato, prezzo, norma) che un formatore mostrerebbe in una slide a venditori o tecnici di concessionaria. Un lancio di modello, un sondaggio o una dichiarazione di principio NON bastano: in quel caso "aula": false.
+6. "title_it" va SEMPRE scritto in italiano: se il titolo originale è in inglese, traducilo. Mai copiare un titolo inglese.
+7. Titoli e riassunti in italiano chiaro, senza trattini dentro le frasi.
 
 Restituisci SOLO un JSON valido, senza testo prima o dopo:
-{{"news": [{{"id": 3, "score": 8, "area": "Auto elettrificate", "aula": true, "title_it": "Titolo in italiano, massimo 12 parole", "summary_it": "Due frasi di sintesi in italiano."}}]}}
+{{"news": [{{"id": 3, "score": 8, "area": "Auto elettrificate", "aula": false, "title_it": "Titolo in italiano, massimo 12 parole", "summary_it": "Due frasi di sintesi in italiano."}}]}}
 """
 
 
@@ -404,6 +407,14 @@ def analyze_with_groq(articles):
 
     # Prima le migliori, poi raggruppate per area nell'ordine della mail
     news = sorted(news, key=lambda n: n["score"], reverse=True)[:MAX_NEWS]
+
+    # "Da portare in aula": solo voti alti e al massimo AULA_MAX notizie
+    aula_count = 0
+    for n in news:
+        if n["aula"] and n["score"] >= AULA_MIN_SCORE and aula_count < AULA_MAX:
+            aula_count += 1
+        else:
+            n["aula"] = False
     order = list(AREAS)
     news.sort(key=lambda n: (order.index(n["area"]), -n["score"]))
 
@@ -441,6 +452,10 @@ def build_email_html(news):
             aula = ('&nbsp;&nbsp;<span style="display:inline-block;background:#1e3a5f;color:#fff;'
                     'font-size:11px;font-weight:700;border-radius:20px;padding:2px 9px;'
                     'vertical-align:middle;">📚 Da portare in aula</span>') if item["aula"] else ""
+            orig = ""
+            if item["title_orig"].strip().lower() != item["title_it"].strip().lower():
+                orig = ('<tr><td style="padding-top:3px;font-size:12px;color:#9ca3af;font-style:italic;">'
+                        f'Titolo originale: {esc(item["title_orig"])}</td></tr>')
             rows += f"""
         <tr><td style="padding:20px 0;border-bottom:1px solid #e5e7eb;">
           <table width="100%" cellpadding="0" cellspacing="0">
@@ -451,7 +466,7 @@ def build_email_html(news):
             <tr><td style="padding-top:8px;">
               <a href="{esc(item['url'])}" style="font-size:17px;font-weight:700;color:#111827;text-decoration:none;line-height:1.4;">{esc(item['title_it'])}</a>
             </td></tr>
-            <tr><td style="padding-top:3px;font-size:12px;color:#9ca3af;font-style:italic;">Titolo originale: {esc(item['title_orig'])}</td></tr>
+            {orig}
             <tr><td style="padding-top:10px;font-size:14px;color:#374151;line-height:1.6;">{esc(item['summary_it'])}</td></tr>
             <tr><td style="padding-top:10px;">
               <a href="{esc(item['url'])}" style="font-size:12px;color:#4f46e5;font-weight:600;text-decoration:none;">Leggi su {esc(item['source'])} →</a>
@@ -507,7 +522,7 @@ def send_email(html_body, num_news):
 
 def main():
     print("=" * 50)
-    print("  Tech & Auto Daily Digest 2.0")
+    print("  Tech & Auto Daily Digest 2.1")
     print(f"  {datetime.now(pytz.timezone(TIMEZONE)).strftime('%d/%m/%Y %H:%M')} Europe/Rome")
     print("=" * 50)
 
